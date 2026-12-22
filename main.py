@@ -1,4 +1,5 @@
 import asyncio
+import aiohttp
 from datetime import datetime
 from pathlib import Path
 from typing import List, Dict, Any, Optional
@@ -37,6 +38,7 @@ class GroupBackupPlugin(Star):
         self.config = config if config else {}
         self.plugin_data_dir = StarTools.get_data_dir("astrbot_plugin_group_backup")
         self.download_semaphore = asyncio.Semaphore(5)  # 限制并发下载数
+        self._http_session: Optional[aiohttp.ClientSession] = None
 
         self._scheduler = AsyncIOScheduler()
         self.active_tasks = []
@@ -166,9 +168,16 @@ class GroupBackupPlugin(Star):
         """格式化精华消息内容"""
         return format_essence_content(raw_content)
 
+    async def _get_session(self) -> aiohttp.ClientSession:
+        if self._http_session is None or self._http_session.closed:
+            self._http_session = aiohttp.ClientSession()
+        return self._http_session
+
     async def _download_file(self, url: str, save_path: Path, overwrite: bool = False):
         """下载文件，如果已存在且未开启 overwrite 则跳过"""
-        return await download_file(self.download_semaphore, url, save_path, overwrite)
+        return await download_file(
+            self.download_semaphore, await self._get_session(), url, save_path, overwrite
+        )
 
     def _get_latest_backup_data(self, group_id: int) -> Dict[str, Any]:
         return get_latest_backup_data(self, group_id)
@@ -291,6 +300,9 @@ class GroupBackupPlugin(Star):
             await asyncio.gather(*self.active_tasks, return_exceptions=True)
         except asyncio.CancelledError:
             pass
+
+        if self._http_session and not self._http_session.closed:
+            await self._http_session.close()
 
         logger.info("[group_backup] 插件已卸载。")
 

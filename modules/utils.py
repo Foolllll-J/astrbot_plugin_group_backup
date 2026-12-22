@@ -35,6 +35,7 @@ def format_essence_content(raw_content: Any) -> str:
 
 async def download_file(
     semaphore,
+    session: aiohttp.ClientSession,
     url: str,
     save_path: Path,
     overwrite: bool = False,
@@ -44,26 +45,25 @@ async def download_file(
 
     async with semaphore:
         try:
-            async with aiohttp.ClientSession() as session:
-                async with session.get(url, timeout=300) as response:
-                    if response.status == 200:
-                        content = await response.read()
-                        if overwrite and save_path.exists():
-                            import hashlib
+            async with session.get(url, timeout=300) as response:
+                if response.status == 200:
+                    content = await response.read()
+                    if overwrite and save_path.exists():
+                        import hashlib
 
-                            with open(save_path, "rb") as f:
-                                old_content = f.read()
-                            if (
-                                hashlib.md5(content).hexdigest()
-                                == hashlib.md5(old_content).hexdigest()
-                            ):
-                                return False
+                        with open(save_path, "rb") as f:
+                            old_content = f.read()
+                        if (
+                            hashlib.md5(content).hexdigest()
+                            == hashlib.md5(old_content).hexdigest()
+                        ):
+                            return False
 
-                        save_path.parent.mkdir(parents=True, exist_ok=True)
-                        with open(save_path, "wb") as f:
-                            f.write(content)
-                        return True
-                    logger.warning(f"下载文件失败 {url}: HTTP {response.status}")
+                    save_path.parent.mkdir(parents=True, exist_ok=True)
+                    with open(save_path, "wb") as f:
+                        f.write(content)
+                    return True
+                logger.warning(f"下载文件失败 {url}: HTTP {response.status}")
         except Exception as e:
             logger.error(f"下载过程出错 {url}: {e}")
     return False
